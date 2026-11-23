@@ -1,56 +1,77 @@
 # Active AI Memory v3.0
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
+[![Dependencies: Zero](https://img.shields.io/badge/Dependencies-Zero%20(stdlib)-brightgreen.svg)](#)
+
 > **Zero-dependency, local-first long-term memory with self-learning, non-destructive forgetting, lifecycle hooks, and a native MCP server for AI coding agents** (**Claude Code**, **Antigravity**, **Codex**, **GitHub Copilot**).
 
-**Active AI Memory** mantém arquivos **Markdown versionáveis no Git** como fonte única da verdade, acelera buscas com um índice local **SQLite FTS5** (1–5 ms), aprende automaticamente com erros corrigidos (`PostToolUse`), consolida e arquiva ruído antigo sem apagar histórico e conversa direto via **Model Context Protocol (MCP)** — **100% Python 3 stdlib, sem Docker, sem Node, sem banco opaco e sem custo de API**.
+**Active AI Memory** keeps plain, Git-versioned **Markdown files** as the single source of truth, accelerates retrieval with a derived local **SQLite FTS5** index (`1–5 ms`), automatically learns from resolved errors (`PostToolUse`), consolidates and archives stale noise without deleting history, and exposes a native **Model Context Protocol (MCP)** server — **100% Python 3 stdlib, no Docker, no Node.js, no opaque database, and zero API cost**.
 
 ---
 
-## Principais Recursos (v3.0)
+## Key Features (v3.0)
 
-- **Zero dependências externas:** apenas Python 3 (stdlib + `sqlite3` FTS5).
-- **Markdown como fonte única da verdade:** `.fenix/ESTADO.md` e `.fenix/memoria/*.md` continuam 100% legíveis por humanos e versionáveis no Git.
-- **Modelo Cognitivo em 4 Camadas (`episodic`, `semantic`, `procedural`, `working`):**
-  - Observações temporárias (`episodic`) sofrem *decay* se nunca forem usadas.
-  - Regras confirmadas (`procedural`) **nunca expiram** e recebem bônus no ranking FTS5.
-- **Captura Automática `erro → correção` (`PostToolUse`):** detecta quando um comando ou edição falha e passa logo em seguida, registrando a lição automaticamente com sanitização anti-segredos.
-- **Deduplicação + Auto-promoção para Skills:** lições confirmadas (≥ 2 ocorrências ou confiança ≥ 85%) são promovidas para `procedural` e geram `.fenix/memoria/sugestoes-skills.md`.
-- **Consolidação & Esquecimento Não-Destrutivo:** *retention score* (`confiança × reforço por acesso × decay`) move observações antigas nunca usadas para `.fenix/memoria/_arquivo/` (fora do índice ativo, mas preservadas).
-- **Servidor MCP Nativo (`mcp_memoria.py`):** expõe 5 ferramentas via JSON-RPC stdio (`memoria_buscar`, `memoria_aprender`, `memoria_antes_editar`, `memoria_consolidar`, `memoria_contexto`).
-- **Scanner Anti-Segredos:** bloqueia chaves de API/tokens no `checkpoint-git` e mascara segredos antes de gravar qualquer lição.
+- **Zero external dependencies:** pure Python 3 stdlib (`sqlite3` FTS5 + JSON-RPC stdio).
+- **Markdown as the single source of truth:** `.fenix/ESTADO.md` and `.fenix/memoria/*.md` remain 100% human-readable and Git-friendly.
+- **4-Tier Cognitive Memory (`episodic`, `semantic`, `procedural`, `working`):**
+  - Temporary observations (`episodic`) decay over time if never accessed.
+  - Confirmed rules (`procedural`) **never expire** and receive a ranking boost in FTS5 search.
+- **Automatic `error → fix` Capture (`PostToolUse`):** watches tool failures and, when the same target succeeds shortly after, records the lesson automatically with built-in secret redaction.
+- **Deduplication + Auto-Promotion to Skills:** recurring lessons (≥ 2 occurrences or ≥ 85% confidence) are automatically promoted to `procedural` and exported to `.fenix/memoria/sugestoes-skills.md`.
+- **Non-Destructive Consolidation & Forgetting:** retention scoring (`confidence × access boost × time decay`) moves old unused episodic notes to `.fenix/memoria/_arquivo/` (out of the active index, still preserved in Git).
+- **Native MCP Server (`mcp_memoria.py`):** exposes 5 tools over stdio JSON-RPC (`memoria_buscar`, `memoria_aprender`, `memoria_antes_editar`, `memoria_consolidar`, `memoria_contexto`).
+- **Secret Scanner:** blocks API keys/tokens in `checkpoint-git` and redacts secrets before persisting any auto-learned note.
 
 ---
 
-## Instalação Rápida (1 comando)
+## Reproducible Benchmark
+
+Run `python benchmark.py` on any machine to reproduce these metrics:
+
+| Metric | Measured Result |
+|---|---:|
+| **SQLite FTS5 indexing** | `~18 ms` |
+| **Pre-edit hook latency** | `~2.1 ms` |
+| **Token reduction (hook vs. manual read)** | **`-93.4%`** (`791 → 52 tokens`) |
+| **Pre-edit recall accuracy** | **`100%`** |
+| **Noise reduction after 45-day decay** | **`-48.8%`** (`492 → 252 tokens` in `6.5 ms`) |
+| **Native MCP search latency** | **`~8.4 ms`** |
+
+---
+
+## Quick Install (1 command)
 
 ### Windows (PowerShell)
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File ".\instalar.ps1" -Destino "C:\caminho\do\seu-projeto"
+powershell -NoProfile -ExecutionPolicy Bypass -File ".\instalar.ps1" -Destino "C:\path\to\your-project"
 ```
 
 ### Linux / macOS
 ```bash
-bash ./instalar.sh /caminho/do/seu-projeto
+bash ./instalar.sh /path/to/your-project
 ```
 
-O instalador:
-1. Cria a estrutura `.fenix/` apenas se ainda não existir (nunca sobrescreve seus `.md`).
-2. Configura os hooks **`PreToolUse`**, **`PostToolUse`** e **`Stop`** do **Claude Code** em `.claude/settings.json`.
-3. Configura os hooks **`PreInvocation`** e **`Stop`** do **Antigravity** em `.agents/hooks.json`.
-4. Gera a árvore do projeto (`.fenix/ARVORE.md`) e indexa no SQLite FTS5.
+The installer:
+1. Initializes `.fenix/` only if it does not exist yet (never overwrites existing `.md` files).
+2. Installs **Claude Code** lifecycle hooks (`PreToolUse`, `PostToolUse`, `Stop`) into `.claude/settings.json`.
+3. Installs **Antigravity** hooks (`PreInvocation`, `Stop`) into `.agents/hooks.json`.
+4. Generates the project architecture tree (`.fenix/ARVORE.md`) and builds the local SQLite FTS5 index.
+
+*(Optional: set `ACTIVE_MEMORY_IGNORE="sandbox,temp_dir"` to block installation/execution on isolated directories.)*
 
 ---
 
-## Configuração do Servidor MCP
+## MCP Server Configuration
 
-Adicione ao seu `mcp_config.json` (Antigravity, Claude Code ou cliente compatível):
+Add to your `mcp_config.json` (Antigravity, Claude Code, or any MCP-compatible client):
 
 ```json
 {
   "mcpServers": {
     "active-ai-memory": {
       "command": "python",
-      "args": ["/caminho/para/active-ai-memory/mcp_memoria.py"]
+      "args": ["/path/to/active-ai-memory/mcp_memoria.py"]
     }
   }
 }
@@ -58,28 +79,28 @@ Adicione ao seu `mcp_config.json` (Antigravity, Claude Code ou cliente compatív
 
 ---
 
-## Uso via CLI
+## CLI Usage
 
 ```bash
-# Buscar contexto por assunto ou erro
+# Search memory by topic or error message
 python ferramentas/memoria-ativa/memoria_ativa.py buscar --q "sqlite locked" --top 5
 
-# Consultar armadilhas conhecidas antes de editar um arquivo
+# Check known pitfalls before editing a file
 python ferramentas/memoria-ativa/memoria_ativa.py antes-editar --arquivo "src/store.py"
 
-# Registrar uma lição manualmente (com deduplicação e auto-promoção)
-python ferramentas/memoria-ativa/memoria_ativa.py aprender --texto "PS 5.1 exige UTF-8 BOM em .ps1 com acento" --tipo regra --arquivo "deploy.ps1"
+# Record a lesson manually (with deduplication & auto-promotion)
+python ferramentas/memoria-ativa/memoria_ativa.py aprender --texto "PowerShell 5.1 requires UTF-8 BOM for accented scripts" --tipo regra --arquivo "deploy.ps1"
 
-# Consolidar memória (dedup + decay não-destrutivo + sugestões de skills)
+# Run consolidation (dedup + non-destructive decay + skill suggestions)
 python ferramentas/memoria-ativa/memoria_ativa.py consolidar --dias 30
 
-# Ver status de autoaprendizado
+# View self-learning stats
 python ferramentas/memoria-ativa/memoria_ativa.py status-aprendizado
 ```
 
 ---
 
-## Testes & Benchmark Reproduzível
+## Tests & Benchmark
 
 ```bash
 python -m unittest discover -s testes -v
@@ -88,7 +109,7 @@ python benchmark.py
 
 ---
 
-## Contribuindo & Licença
+## Contributing & License
 
-Pull Requests são muito bem-vindos! Veja [CONTRIBUTING.md](CONTRIBUTING.md).
-Distribuído sob a licença **MIT** — veja [LICENSE](LICENSE).
+Pull requests and issues are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md).
+Licensed under the **MIT License** — see [LICENSE](LICENSE).

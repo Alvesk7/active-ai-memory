@@ -1,27 +1,27 @@
-# Contribuindo com o Active AI Memory
+# Contributing to Active AI Memory
 
-Obrigado por querer ajudar a evoluir este projeto!
+Thank you for helping improve **Active AI Memory**!
 
-## Princípios do Projeto
-1. **Zero dependências externas obrigatórias:** o núcleo (`memoria_ativa.py`, `autoaprendizado.py`, `mcp_memoria.py`) usa **100% Python 3 stdlib** (SQLite FTS5 + JSON-RPC stdio).
-2. **Markdown como fonte única da verdade:** o banco SQLite é sempre um índice derivado descartável em `.fenix/.cache/`.
-3. **Esquecimento não-destrutivo:** memórias antigas nunca são deletadas cegamente — são movidas para `_arquivo/`.
-4. **Privacidade em primeiro lugar:** nunca commitar segredos, caminhos absolutos pessoais ou dados sensíveis.
+## Design Principles
+1. **Zero required external dependencies:** the core (`memoria_ativa.py`, `autoaprendizado.py`, `mcp_memoria.py`) runs on **100% Python 3 stdlib** (`sqlite3` FTS5 + JSON-RPC stdio).
+2. **Markdown as the single source of truth:** the SQLite database is always a disposable derived index under `.fenix/.cache/`.
+3. **Non-destructive forgetting:** stale memories are archived to `_arquivo/` rather than blindly deleted.
+4. **Privacy first:** never commit secrets, personal absolute paths, or private project names.
 
-## Como rodar os testes localmente
+## Running Tests & Benchmarks Locally
 ```bash
 python -m unittest discover -s testes -v
 python benchmark.py
 ```
 
-## Ideias abertas para PRs
-- Suporte opcional a embeddings locais (ex.: Ollama) mantendo o modo Zero-LLM como padrão.
-- Adaptadores de hooks para outros agentes (Cursor, Windsurf, Cline, Roo Code).
-- Tradução/internacionalização da CLI e documentação (`EN` / `PT-BR`).
-- Melhorias no algoritmo de deduplicação e promoção para `SKILL.md`.
+## Great Areas for Pull Requests
+- Optional local vector/embedding retrieval (e.g., via Ollama) while keeping Zero-LLM as the default.
+- Hook adapters for additional AI coding agents (Cursor, Windsurf, Cline, Roo Code).
+- English CLI command aliases alongside existing commands.
+- Improved deduplication and automated `SKILL.md` patch proposals.
 
-## Fluxo de Pull Request
-1. Faça um fork e crie uma branch (`feat/minha-melhoria` ou `fix/meu-ajuste`).
-2. Adicione testes unitários em `testes/test_memoria_ativa.py`.
-3. Garanta que `python -m unittest discover -s testes -v` passa 100%.
-4. Abra o PR descrevendo claramente o problema e a medição de impacto.
+## Pull Request Workflow
+1. Fork the repository and create a branch (`feat/your-feature` or `fix/your-fix`).
+2. Add unit tests in `testes/test_memoria_ativa.py`.
+3. Make sure `python -m unittest discover -s testes -v` passes 100%.
+4. Open a PR describing the problem, design, and measured impact.

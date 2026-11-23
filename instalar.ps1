@@ -1,5 +1,5 @@
-﻿# Instalador genérico do Active AI Memory para qualquer projeto (Windows PowerShell 5.1+ / 7+).
-# Uso: powershell -NoProfile -ExecutionPolicy Bypass -File ".\instalar.ps1" -Destino "C:\caminho\do\projeto"
+# Generic installer for Active AI Memory (Windows PowerShell 5.1+ / 7+).
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File ".\instalar.ps1" -Destino "C:\path\to\project"
 param(
   [Parameter(Mandatory = $true)]
   [string]$Destino
@@ -13,17 +13,17 @@ if ($ignorar) {
   foreach ($padrao in ($ignorar -split '[,;]')) {
     $p = $padrao.Trim()
     if ($p -and $destAbs -like "*$p*") {
-      throw "Recusado: destino bloqueado por ACTIVE_MEMORY_IGNORE ($p)."
+      throw "Refused: target path blocked by ACTIVE_MEMORY_IGNORE ($p)."
     }
   }
 }
 
-# Preserva 100% da memória existente; cria esqueleto inicial se .fenix não existir
+# Preserves existing memory; initializes skeleton only if .fenix does not exist
 if (-not (Test-Path (Join-Path $destAbs ".fenix"))) {
   New-Item -ItemType Directory -Force -Path (Join-Path $destAbs ".fenix\memoria") | Out-Null
   $estPath = Join-Path $destAbs ".fenix\ESTADO.md"
   if (-not (Test-Path $estPath)) {
-    [System.IO.File]::WriteAllText($estPath, "# Onde paramos`n`n## NÃO FAZER`n- (registre aqui regras críticas do projeto)`n", $utf8NoBom)
+    [System.IO.File]::WriteAllText($estPath, "# Project State`n`n## DO NOT`n- (add critical project constraints here)`n", $utf8NoBom)
   }
 }
 
@@ -45,9 +45,9 @@ foreach ($arq in @("memoria_ativa.py", "autoaprendizado.py", "mcp_memoria.py", "
 
 $dstPy = Join-Path $dirTool "memoria_ativa.py"
 python $dstPy --raiz $destAbs instalar-hooks
-if ($LASTEXITCODE -ne 0) { throw "Falha ao configurar hooks em $destAbs" }
+if ($LASTEXITCODE -ne 0) { throw "Failed to install hooks in $destAbs" }
 python $dstPy --raiz $destAbs gerar-arvore
-if ($LASTEXITCODE -ne 0) { throw "Falha ao gerar árvore do projeto em $destAbs" }
+if ($LASTEXITCODE -ne 0) { throw "Failed to generate project tree in $destAbs" }
 python $dstPy --raiz $destAbs indexar --forcar
-if ($LASTEXITCODE -ne 0) { throw "Falha ao indexar memória em $destAbs" }
-Write-Host "Active AI Memory v3.0 instalado com sucesso em: $destAbs" -ForegroundColor Green
+if ($LASTEXITCODE -ne 0) { throw "Failed to index memory in $destAbs" }
+Write-Host "Active AI Memory v3.0 installed successfully in: $destAbs" -ForegroundColor Green

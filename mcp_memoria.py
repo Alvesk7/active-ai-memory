@@ -1,6 +1,6 @@
-"""Fênix Memória Ativa v3.0 — Servidor MCP Nativo (stdio JSON-RPC 2.0, 100% Python stdlib).
-Permite que Antigravity, Claude Code e Codex consultem, gravem e consolidem a memória ativa
-diretamente por ferramentas MCP, sem depender de Docker, Node ou API paga.
+"""Active AI Memory v3.0 — Native MCP Server (stdio JSON-RPC 2.0, 100% Python stdlib).
+Allows Antigravity, Claude Code, and Codex to query, learn, and consolidate long-term project memory
+directly over MCP without Docker, Node.js, or paid API keys.
 """
 from __future__ import annotations
 
@@ -21,63 +21,63 @@ SERVER_INFO = {"name": "active-ai-memory", "version": "3.0.0"}
 TOOLS = [
     {
         "name": "memoria_buscar",
-        "description": "Busca rápida (SQLite FTS5) na memória ativa (.fenix/ESTADO.md, .fenix/memoria/, auto-licoes.md, ARVORE.md) do projeto.",
+        "description": "Fast SQLite FTS5 search across project memory (.fenix/ESTADO.md, .fenix/memoria/, auto-licoes.md, ARVORE.md).",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "query": {"type": "string", "description": "Palavras-chave ou erro para buscar na memória."},
-                "projeto": {"type": "string", "description": "Caminho da pasta do projeto (opcional; usa cwd se omitido)."},
-                "top": {"type": "integer", "description": "Máximo de resultados (padrão 5)."},
+                "query": {"type": "string", "description": "Keywords or error message to search in memory."},
+                "projeto": {"type": "string", "description": "Project root path (optional; defaults to cwd)."},
+                "top": {"type": "integer", "description": "Maximum results (default 5)."},
             },
             "required": ["query"],
         },
     },
     {
         "name": "memoria_aprender",
-        "description": "Registra um aprendizado (bug -> causa -> correção, decisão ou regra) com deduplicação automática, sanitização anti-segredos e promoção automática para regra permanente.",
+        "description": "Record a lesson (bug -> root cause -> fix, decision, or rule) with automatic deduplication, secret redaction, and auto-promotion to procedural rules.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "texto": {"type": "string", "description": "Lição objetiva (ex.: 'bug -> causa -> correção -> arquivo')."},
-                "tipo": {"type": "string", "enum": ["bug", "decisao", "regra", "padrao", "preferencia"], "description": "Tipo da lição."},
-                "arquivo": {"type": "string", "description": "Arquivo relacionado (opcional)."},
-                "tags": {"type": "array", "items": {"type": "string"}, "description": "Tags curtas (opcional)."},
-                "projeto": {"type": "string", "description": "Caminho da pasta do projeto (opcional)."},
+                "texto": {"type": "string", "description": "Concise lesson (e.g., 'bug -> root cause -> fix -> file')."},
+                "tipo": {"type": "string", "enum": ["bug", "decisao", "regra", "padrao", "preferencia"], "description": "Lesson category."},
+                "arquivo": {"type": "string", "description": "Related file path (optional)."},
+                "tags": {"type": "array", "items": {"type": "string"}, "description": "Short tags (optional)."},
+                "projeto": {"type": "string", "description": "Project root path (optional)."},
             },
             "required": ["texto"],
         },
     },
     {
         "name": "memoria_antes_editar",
-        "description": "Consulta regras críticas e bugs conhecidos relacionados a um arquivo antes de editá-lo.",
+        "description": "Fetch critical rules and known pitfalls related to a file before editing it.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "arquivo": {"type": "string", "description": "Caminho ou nome do arquivo que será editado."},
-                "projeto": {"type": "string", "description": "Caminho da pasta do projeto (opcional)."},
-                "top": {"type": "integer", "description": "Máximo de resultados (padrão 5)."},
+                "arquivo": {"type": "string", "description": "Path or filename about to be edited."},
+                "projeto": {"type": "string", "description": "Project root path (optional)."},
+                "top": {"type": "integer", "description": "Maximum results (default 5)."},
             },
             "required": ["arquivo"],
         },
     },
     {
         "name": "memoria_consolidar",
-        "description": "Executa consolidação da memória: funde lições duplicadas, promove lições recorrentes (>=2x) para regras permanentes/sugestões de skill e arquiva observações antigas nunca usadas (não-destrutivo).",
+        "description": "Run memory consolidation: merge duplicate lessons, promote recurring lessons (>=2x) to permanent procedural rules / skill suggestions, and archive stale unused episodic notes non-destructively.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "projeto": {"type": "string", "description": "Caminho da pasta do projeto (opcional)."},
-                "dias_esquecer": {"type": "integer", "description": "Dias sem uso para arquivar observações episódicas (padrão 30)."},
+                "projeto": {"type": "string", "description": "Project root path (optional)."},
+                "dias_esquecer": {"type": "integer", "description": "Days without access before archiving episodic notes (default 30)."},
             },
         },
     },
     {
         "name": "memoria_contexto",
-        "description": "Retorna o resumo de entrada do projeto (ESTADO.md + INDICE.md + status de autoaprendizado) em uma chamada enxuta.",
+        "description": "Return a compact project entry snapshot (ESTADO.md + INDICE.md + self-learning stats) in a single call.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "projeto": {"type": "string", "description": "Caminho da pasta do projeto (opcional)."},
+                "projeto": {"type": "string", "description": "Project root path (optional)."},
             },
         },
     },
