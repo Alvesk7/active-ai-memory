@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.fenix/.cache/
+*.sqlite
+*.db
+.DS_Store
+Thumbs.db
+
