@@ -707,7 +707,7 @@ def gerar_arvore(raiz: Path) -> dict:
     agora = datetime.now().strftime("%d/%m/%Y %H:%M")
     linhas = [
         f"# Árvore Genealógica de Frentes — {nome}",
-        f"> Gerada automaticamente em **{agora}** pelo `Fênix Memória Ativa v2.0` (compatível com Obsidian e indexada no FTS5).",
+        f"> Generated automatically on **{agora}** by `Active AI Memory v3.0` (Obsidian-compatible and indexed in SQLite FTS5).",
         f"> **GitHub:** `{rem_limpo}` · **Último commit:** `{ult_c.strip()[:90] if ult_c.strip() else '—'}`",
         "",
         "## Resumo do Projeto",
