@@ -387,21 +387,84 @@ def consolidar_se_preciso(raiz: Path, intervalo_horas: int = 24) -> dict | None:
     return consolidar(raiz)
 
 
-def capturar_pos_ferramenta(raiz: Path, evento: dict) -> dict:
-    """Captura automática erro → correção via PostToolUse (fire-and-forget, zero LLM)."""
+EDIT_TOOLS = {
+    "edit", "write", "multiedit", "notebookedit",  # Claude Code
+    "write_to_file", "replace_file_content", "multi_replace_file_content",  # Antigravity
+}
+RE_OUTPUT_WITH_ERROR = re.compile(
+    r"(^\s*exit code [1-9]|Traceback|SyntaxError|ParseError|CommandNotFoundException|exit (?:code|status) [1-9]|ENOENT|ERR!)",
+    re.I,
+)
+
+
+def _summarize_error(text: str) -> str:
+    """Short error summary: first line ('Exit code N') + last useful line (the actual message)."""
+    lines = [ln.strip() for ln in str(text or "").splitlines() if ln.strip()]
+    if not lines:
+        return "execution failed"
+    first, last = lines[0], lines[-1]
+    summary = first if first == last else f"{first} · {last}"
+    return sanitizar_texto(summary)[:220]
+
+
+def normalizar_evento_ferramenta(evento: dict) -> dict:
+    """Normalize a hook payload (Claude Code or Antigravity) into one shape.
+
+    Claude Code (https://code.claude.com/docs/en/hooks):
+      - PostToolUse: tool_name, tool_input, tool_response (dict on success; error text if the call failed).
+      - PostToolUseFailure: tool_name, tool_input, error ("Exit code N\\n<output>"), is_interrupt.
+        A Bash/PowerShell command exiting non-zero arrives HERE, not in PostToolUse.
+    Antigravity (.agents/hooks.json, PostToolUse): toolCall {name, args}, error ("exit status 1") when it failed.
+    """
+    tc = evento.get("toolCall") if isinstance(evento.get("toolCall"), dict) else None
+    if tc is not None:  # Antigravity
+        tool = str(tc.get("name") or "").strip()
+        args = tc.get("args") if isinstance(tc.get("args"), dict) else {}
+        target = str(args.get("TargetFile") or args.get("CommandLine") or args.get("AbsolutePath") or "")
+        err = str(evento.get("error") or "").strip()
+        return {"tool": tool, "alvo": target, "falhou": bool(err), "erro": err, "interrompido": False}
+
     tool = str(evento.get("tool_name") or evento.get("tool") or "").strip()
     t_in = evento.get("tool_input") if isinstance(evento.get("tool_input"), dict) else {}
-    t_out = evento.get("tool_response") or evento.get("tool_output") or evento.get("output") or ""
-    if isinstance(t_out, dict):
-        saida_txt = json.dumps(t_out, ensure_ascii=False)
-        falhou = bool(t_out.get("is_error") or t_out.get("error") or (t_out.get("exit_code") not in (None, 0)))
-    else:
-        saida_txt = str(t_out)
-        falhou = bool(evento.get("is_error") or re.search(r"(Traceback|SyntaxError|ParseError|CommandNotFoundException|exit code [1-9]|ENOENT|ERR!)", saida_txt))
+    target = str(t_in.get("file_path") or t_in.get("notebook_path") or t_in.get("path") or t_in.get("command") or "")
+    event_name = str(evento.get("hook_event_name") or "")
+    top_error = evento.get("error")
+    interrupted = bool(evento.get("is_interrupt"))
 
-    alvo = str(t_in.get("file_path") or t_in.get("path") or t_in.get("command") or "")
-    alvo_curto = Path(alvo).name if ("/" in alvo or "\\" in alvo) and not alvo.startswith(("python", "node", "git", "powershell")) else alvo[:80]
-    chave = f"{tool.lower()}::{alvo_curto.lower()}"
+    if event_name == "PostToolUseFailure" or (isinstance(top_error, str) and top_error.strip()):
+        err = str(top_error or "execution failed")
+        return {"tool": tool, "alvo": target, "falhou": True, "erro": err, "interrompido": interrupted}
+
+    t_out = evento.get("tool_response")
+    if t_out is None:
+        t_out = evento.get("tool_output") or evento.get("output") or ""
+    if isinstance(t_out, dict):
+        if t_out.get("interrupted"):
+            interrupted = True
+        failed = bool(t_out.get("is_error") or t_out.get("error") or (t_out.get("exit_code") not in (None, 0)))
+        err = str(t_out.get("error") or t_out.get("stderr") or json.dumps(t_out, ensure_ascii=False)) if failed else ""
+    else:
+        out_txt = str(t_out)
+        failed = bool(evento.get("is_error") or RE_OUTPUT_WITH_ERROR.search(out_txt))
+        err = out_txt if failed else ""
+    return {"tool": tool, "alvo": target, "falhou": failed, "erro": err, "interrompido": interrupted}
+
+
+def capturar_pos_ferramenta(raiz: Path, evento: dict) -> dict:
+    """Automatic error -> fix capture (fire-and-forget, zero LLM).
+
+    Flow: (1) a failure (PostToolUseFailure, or PostToolUse carrying an error) is stored in
+    .fenix/.cache/ultimos-erros.json; (2) successful edits right after it are attached to the pending
+    errors; (3) when the SAME tool/target succeeds, a lesson is written to .fenix/memoria/auto-licoes.json.
+    """
+    ev = normalizar_evento_ferramenta(evento if isinstance(evento, dict) else {})
+    if ev["interrompido"]:
+        return {"ok": True, "acao": "ignorado_interrupcao"}
+    tool, target = ev["tool"], ev["alvo"]
+    if not tool:
+        return {"ok": True, "acao": "ignorado"}
+    short = Path(target).name if ("/" in target or "\\" in target) and not target.startswith(("python", "node", "git", "powershell", "npm", "npx")) else target[:80]
+    key = f"{tool.lower()}::{short.lower()}"
 
     cache_p = raiz / ERROS_CACHE_REL
     cache_p.parent.mkdir(parents=True, exist_ok=True)
@@ -409,35 +472,55 @@ def capturar_pos_ferramenta(raiz: Path, evento: dict) -> dict:
     if cache_p.is_file():
         try:
             buf = json.loads(cache_p.read_text(encoding="utf-8"))
+            if not isinstance(buf, list):
+                buf = []
         except Exception:
             buf = []
 
-    agora = _agora()
-    # Limpa erros com mais de 15 minutos
-    buf = [b for b in buf if (agora - _parse_iso(b.get("ts", ""))).total_seconds() <= 900]
+    now = _agora()
+    # Drop errors older than 15 minutes
+    buf = [b for b in buf if isinstance(b, dict) and (now - _parse_iso(b.get("ts", ""))).total_seconds() <= 900]
 
-    if falhou:
-        resumo_err = sanitizar_texto(saida_txt.splitlines()[-1] if saida_txt.strip() else "falha na execução")[:220]
-        buf.append({"chave": chave, "tool": tool, "alvo": sanitizar_texto(alvo_curto)[:120], "erro": resumo_err, "ts": _agora_iso()})
+    if ev["falhou"]:
+        buf.append({
+            "chave": key, "tool": tool, "alvo": sanitizar_texto(short)[:120],
+            "erro": _summarize_error(ev["erro"]), "edicoes": [], "ts": _agora_iso(),
+        })
         cache_p.write_text(json.dumps(buf[-8:], ensure_ascii=False, indent=2), encoding="utf-8")
         return {"ok": True, "acao": "erro_registrado"}
 
-    # Teve sucesso! Verifica se houve erro recente na mesma ferramenta/alvo
-    achado = None
-    resto = []
+    # Success: look for a recent error on the same tool/target
+    found = None
+    rest = []
     for b in buf:
-        if achado is None and (b.get("chave") == chave or (b.get("tool") == tool and b.get("alvo") and b.get("alvo") in alvo)):
-            achado = b
+        if found is None and (b.get("chave") == key or (b.get("tool") == tool and b.get("alvo") and b.get("alvo") in target)):
+            found = b
         else:
-            resto.append(b)
-    if not achado:
+            rest.append(b)
+
+    if not found:
+        # A successful edit while an error is pending: remember it as the likely fix
+        if tool.lower() in EDIT_TOOLS and buf and short:
+            f = sanitizar_texto(short)[:120]
+            for b in buf:
+                edits = b.setdefault("edicoes", [])
+                if f not in edits:
+                    edits.append(f)
+                    del edits[:-5]
+            cache_p.write_text(json.dumps(buf[-8:], ensure_ascii=False, indent=2), encoding="utf-8")
+            return {"ok": True, "acao": "edicao_registrada"}
         return {"ok": True, "acao": "ignorado"}
 
-    cache_p.write_text(json.dumps(resto[-8:], ensure_ascii=False, indent=2), encoding="utf-8")
-    correcao = sanitizar_texto(alvo[:180])
-    texto_licao = f"Auto-captura ({tool}): falha '{achado['erro']}' corrigida após ajustar '{correcao}'"
-    arq_ref = alvo_curto if "." in alvo_curto and " " not in alvo_curto else ""
-    res = aprender(raiz, texto_licao, tipo="bug", arquivo=arq_ref, tags=[tool.lower(), "auto-captura"], camada="episodic", origem="auto-hook")
+    cache_p.write_text(json.dumps(rest[-8:], ensure_ascii=False, indent=2), encoding="utf-8")
+    fix = sanitizar_texto(target[:180])
+    edits = [e for e in (found.get("edicoes") or []) if e]
+    if edits:
+        lesson = f"Auto-capture ({tool}): '{fix}' failed with '{found['erro']}' and passed after editing {', '.join(edits)}"
+        file_ref = edits[-1] if "." in edits[-1] and " " not in edits[-1] else ""
+    else:
+        lesson = f"Auto-capture ({tool}): failure '{found['erro']}' fixed after adjusting '{fix}'"
+        file_ref = short if "." in short and " " not in short else ""
+    res = aprender(raiz, lesson, tipo="bug", arquivo=file_ref, tags=[tool.lower(), "auto-capture"], camada="episodic", origem="auto-hook")
     return {"ok": True, "acao": "licao_capturada", "resultado": res}
 
 

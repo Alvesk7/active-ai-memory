@@ -147,6 +147,123 @@ class TestActiveAIMemory(unittest.TestCase):
         ev_ok = {"tool_name": "Bash", "tool_input": {"command": "python test_app.py"}, "tool_response": {"exit_code": 0, "output": "OK"}}
         self.assertEqual(AA.capturar_pos_ferramenta(self.raiz, ev_ok)["acao"], "licao_capturada")
 
+    # --- Real Claude Code sequence (exact JSON from https://code.claude.com/docs/en/hooks) ---
+    def _ev_bash_failure(self, command: str, error: str) -> dict:
+        return {
+            "session_id": "abc123",
+            "transcript_path": "/Users/x/.claude/projects/p/00893aaf.jsonl",
+            "cwd": str(self.raiz),
+            "permission_mode": "default",
+            "hook_event_name": "PostToolUseFailure",
+            "tool_name": "Bash",
+            "tool_input": {"command": command, "description": "Run test suite"},
+            "tool_use_id": "toolu_01ABC123",
+            "error": error,
+            "is_interrupt": False,
+            "duration_ms": 4187,
+        }
+
+    def _ev_ok(self, tool: str, tool_input: dict, tool_response: dict) -> dict:
+        return {
+            "session_id": "abc123",
+            "transcript_path": "/Users/x/.claude/projects/p/00893aaf.jsonl",
+            "cwd": str(self.raiz),
+            "permission_mode": "default",
+            "hook_event_name": "PostToolUse",
+            "tool_name": tool,
+            "tool_input": tool_input,
+            "tool_response": tool_response,
+            "tool_use_id": "toolu_01ABC124",
+            "duration_ms": 12,
+        }
+
+    def test_capture_real_sequence_failure_edit_then_success(self) -> None:
+        f = str(self.raiz / "src" / "server.js")
+        r1 = AA.capturar_pos_ferramenta(self.raiz, self._ev_bash_failure(
+            "npm test", "Exit code 1\nError: Cannot find module 'express'"))
+        self.assertEqual(r1["acao"], "erro_registrado")
+        cache = self.raiz / ".fenix" / ".cache" / "ultimos-erros.json"
+        self.assertTrue(cache.is_file())
+        r2 = AA.capturar_pos_ferramenta(self.raiz, self._ev_ok(
+            "Edit", {"file_path": f, "old_string": "a", "new_string": "b"}, {"filePath": f}))
+        self.assertEqual(r2["acao"], "edicao_registrada")
+        r3 = AA.capturar_pos_ferramenta(self.raiz, self._ev_ok(
+            "Bash", {"command": "npm test", "description": "Run test suite"},
+            {"stdout": "12 passing", "stderr": "", "interrupted": False, "isImage": False}))
+        self.assertEqual(r3["acao"], "licao_capturada")
+        item = r3["resultado"]["item"]
+        self.assertIn("Exit code 1", item["texto"])
+        self.assertIn("Cannot find module 'express'", item["texto"])
+        self.assertIn("server.js", item["texto"])
+        self.assertEqual(item["arquivo"], "server.js")
+        self.assertEqual(json.loads(cache.read_text(encoding="utf-8")), [])
+
+    def test_capture_bash_failure_as_post_tool_use_string(self) -> None:
+        ev = self._ev_ok("Bash", {"command": "python app.py"}, {})
+        ev["tool_response"] = "Exit code 2\nTraceback (most recent call last):\nNameError: name 'x' is not defined"
+        self.assertEqual(AA.capturar_pos_ferramenta(self.raiz, ev)["acao"], "erro_registrado")
+        ok = self._ev_ok("Bash", {"command": "python app.py"},
+                         {"stdout": "ok", "stderr": "", "interrupted": False, "isImage": False})
+        r = AA.capturar_pos_ferramenta(self.raiz, ok)
+        self.assertEqual(r["acao"], "licao_capturada")
+        self.assertIn("NameError", r["resultado"]["item"]["texto"])
+
+    def test_capture_ignores_interrupt_and_success_without_error(self) -> None:
+        ev = self._ev_bash_failure("npm run dev", "Interrupted by user")
+        ev["is_interrupt"] = True
+        self.assertEqual(AA.capturar_pos_ferramenta(self.raiz, ev)["acao"], "ignorado_interrupcao")
+        ok = self._ev_ok("Bash", {"command": "npm run dev"},
+                         {"stdout": "ok", "stderr": "", "interrupted": False, "isImage": False})
+        self.assertEqual(AA.capturar_pos_ferramenta(self.raiz, ok)["acao"], "ignorado")
+        self.assertFalse((self.raiz / ".fenix" / "memoria" / "auto-licoes.json").is_file())
+
+    def test_capture_antigravity_post_tool_use_with_error(self) -> None:
+        base = {"conversationId": "c1", "workspacePaths": [str(self.raiz)], "stepIdx": 5}
+        fail = dict(base, toolCall={"name": "run_command", "args": {"CommandLine": "npm test"}}, error="exit status 1")
+        self.assertEqual(AA.capturar_pos_ferramenta(self.raiz, fail)["acao"], "erro_registrado")
+        edit = dict(base, toolCall={"name": "replace_file_content", "args": {"TargetFile": str(self.raiz / "app.js")}})
+        self.assertEqual(AA.capturar_pos_ferramenta(self.raiz, edit)["acao"], "edicao_registrada")
+        ok = dict(base, toolCall={"name": "run_command", "args": {"CommandLine": "npm test"}})
+        r = AA.capturar_pos_ferramenta(self.raiz, ok)
+        self.assertEqual(r["acao"], "licao_capturada")
+        self.assertIn("app.js", r["resultado"]["item"]["texto"])
+
+    def test_install_hooks_registers_failure_event_and_antigravity(self) -> None:
+        (self.raiz / ".claude").mkdir(exist_ok=True)
+        old = {"hooks": {"PostToolUse": [{"matcher": "Bash|Edit|Write|MultiEdit", "hooks": [
+            {"type": "command", "command": 'python "x/memoria_ativa.py" --raiz "y" hook-post-claude', "timeout": 5}]}]}}
+        (self.raiz / ".claude" / "settings.json").write_text(json.dumps(old), encoding="utf-8")
+        MA.instalar_hooks(self.raiz)
+        MA.instalar_hooks(self.raiz)  # idempotent
+        c = json.loads((self.raiz / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        for ev in ("PostToolUse", "PostToolUseFailure"):
+            self.assertEqual(len(c["hooks"][ev]), 1, ev)
+            self.assertIn("PowerShell", c["hooks"][ev][0]["matcher"])
+            self.assertIn("hook-post-claude", c["hooks"][ev][0]["hooks"][0]["command"])
+        a = json.loads((self.raiz / ".agents" / "hooks.json").read_text(encoding="utf-8"))
+        post_a = next(iter(a.values()))["PostToolUse"][0]
+        self.assertIn("run_command", post_a["matcher"])
+        self.assertIn("hook-post-antigravity", post_a["hooks"][0]["command"])
+
+    def test_cli_hook_post_claude_end_to_end_via_pipe(self) -> None:
+        import subprocess
+        script = str(RAIZ_REPO / "memoria_ativa.py")
+        f = str(self.raiz / "calc.py")
+        events = [
+            self._ev_bash_failure("python calc.py", "Exit code 1\nZeroDivisionError: division by zero"),
+            self._ev_ok("Edit", {"file_path": f, "old_string": "/0", "new_string": "/2"}, {"filePath": f}),
+            self._ev_ok("Bash", {"command": "python calc.py"},
+                        {"stdout": "5.0", "stderr": "", "interrupted": False, "isImage": False}),
+        ]
+        for ev in events:
+            p = subprocess.run([sys.executable, script, "--raiz", str(self.raiz), "hook-post-claude"],
+                               input=json.dumps(ev).encode("utf-8"), capture_output=True, timeout=30)
+            self.assertEqual(p.returncode, 0, p.stderr.decode("utf-8", "replace"))
+        data = json.loads((self.raiz / ".fenix" / "memoria" / "auto-licoes.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(data["licoes"]), 1)
+        self.assertIn("ZeroDivisionError", data["licoes"][0]["texto"])
+        self.assertIn("calc.py", data["licoes"][0]["texto"])
+
     def test_consolidacao_e_esquecimento_nao_destrutivo(self) -> None:
         AA.aprender(self.raiz, "observacao temporaria sobre porta 9999 que nunca mais foi usada", tipo="bug", camada="episodic")
         AA.aprender(self.raiz, "nunca rodar migracoes destrutivas sem backup previo", tipo="regra", camada="procedural")

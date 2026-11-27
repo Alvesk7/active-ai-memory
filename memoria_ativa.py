@@ -829,13 +829,12 @@ def gerar_arvore_ecossistema(pastas: list[Path], destino_md: Path) -> dict:
     return {"ok": True, "projetos": len(resumos), "conexoes": len(arestas_unicas), "destino": str(destino_md)}
 
 
-def hook_post_claude(raiz: Path) -> int:
-    """Hook PostToolUse do Claude Code: captura automática de erro -> correção (fire-and-forget)."""
+def _capture_event_from_stdin(raiz: Path) -> None:
     try:
         raw = sys.stdin.read()
         ev = json.loads(raw) if raw.strip() else {}
     except Exception:
-        return 0
+        return
     try:
         import autoaprendizado as _AA
         r = _AA.capturar_pos_ferramenta(raiz, ev)
@@ -843,6 +842,20 @@ def hook_post_claude(raiz: Path) -> int:
             _abrir_db(raiz, forcar=True).close()
     except Exception:
         pass
+
+
+def hook_post_claude(raiz: Path) -> int:
+    """Claude Code PostToolUse AND PostToolUseFailure hook: automatic error -> fix capture.
+    Note: Claude Code does NOT fire PostToolUse when a tool fails (e.g. Bash exiting non-zero);
+    the failure only arrives in PostToolUseFailure, so both events point to this handler."""
+    _capture_event_from_stdin(raiz)
+    return 0
+
+
+def hook_post_antigravity(raiz: Path) -> int:
+    """Antigravity PostToolUse hook (.agents/hooks.json): same capture; replies {}."""
+    _capture_event_from_stdin(raiz)
+    sys.stdout.write("{}")
     return 0
 
 
@@ -891,6 +904,10 @@ def _caminho_ignorado(raiz: Path) -> bool:
     return any(p.strip().lower() in s for p in re.split(r"[,;]", raw) if p.strip())
 
 
+MATCHER_POST_CLAUDE = "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit"
+MATCHER_POST_ANTIGRAVITY = "run_command|write_to_file|replace_file_content|multi_replace_file_content"
+
+
 def instalar_hooks(raiz: Path) -> dict:
     """Instala/atualiza os hooks nativos do Claude Code (.claude/settings.json) e do Antigravity (.agents/hooks.json)."""
     if _caminho_ignorado(raiz):
@@ -922,17 +939,22 @@ def instalar_hooks(raiz: Path) -> dict:
             "matcher": "Edit|Write|MultiEdit",
             "hooks": [{"type": "command", "command": cmd_claude, "timeout": 5}],
         })
-    post_c = hooks.setdefault("PostToolUse", [])
+    # Error -> fix capture: success arrives in PostToolUse; failure (Bash exit != 0, etc.) ONLY in PostToolUseFailure.
     cmd_post_c = f'python "{py_tool}" --raiz "{raiz}" hook-post-claude'
-    ja_post = any(
-        isinstance(it, dict) and any("hook-post-claude" in str(h.get("command", "")) for h in (it.get("hooks") or []))
-        for it in post_c
-    )
-    if not ja_post:
-        post_c.append({
-            "matcher": "Bash|Edit|Write|MultiEdit",
-            "hooks": [{"type": "command", "command": cmd_post_c, "timeout": 5}],
-        })
+    for post_event in ("PostToolUse", "PostToolUseFailure"):
+        entries = hooks.setdefault(post_event, [])
+        ours = [
+            it for it in entries
+            if isinstance(it, dict) and any("hook-post-claude" in str(h.get("command", "")) for h in (it.get("hooks") or []))
+        ]
+        if ours:
+            for it in ours:
+                it["matcher"] = MATCHER_POST_CLAUDE
+        else:
+            entries.append({
+                "matcher": MATCHER_POST_CLAUDE,
+                "hooks": [{"type": "command", "command": cmd_post_c, "timeout": 5}],
+            })
     stop_c = hooks.setdefault("Stop", [])
     cmd_stop_c = f'python "{py_tool}" --raiz "{raiz}" hook-stop-claude'
     ja_stop = any(
@@ -955,8 +977,14 @@ def instalar_hooks(raiz: Path) -> dict:
             a_data = {}
     cmd_agy = f'python "{py_tool}" --raiz "{raiz}" hook-antigravity'
     cmd_stop_a = f'python "{py_tool}" --raiz "{raiz}" hook-stop-antigravity'
+    cmd_post_a = f'python "{py_tool}" --raiz "{raiz}" hook-post-antigravity'
     a_data["fenix-memoria-ativa"] = {
         "PreInvocation": [{"type": "command", "command": cmd_agy, "timeout": 5}],
+        # Antigravity: PostToolUse takes a matcher + nested hooks; a failure comes in the "error" field.
+        "PostToolUse": [{
+            "matcher": MATCHER_POST_ANTIGRAVITY,
+            "hooks": [{"type": "command", "command": cmd_post_a, "timeout": 5}],
+        }],
         "Stop": [{"type": "command", "command": cmd_stop_a, "timeout": 8}],
     }
     a_file.write_text(json.dumps(a_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -984,6 +1012,7 @@ def main() -> int:
     sub.add_parser("hook-claude")
     sub.add_parser("hook-post-claude")
     sub.add_parser("hook-antigravity")
+    sub.add_parser("hook-post-antigravity")
     sub.add_parser("hook-stop-claude")
     sub.add_parser("hook-stop-antigravity")
     sub.add_parser("instalar-hooks")
@@ -1026,6 +1055,8 @@ def main() -> int:
         return hook_post_claude(raiz)
     if args.cmd == "hook-antigravity":
         return hook_antigravity(raiz)
+    if args.cmd == "hook-post-antigravity":
+        return hook_post_antigravity(raiz)
     if args.cmd == "aprender":
         import autoaprendizado as _AA
         tags = [t.strip() for t in str(args.tags or "").split(",") if t.strip()]
