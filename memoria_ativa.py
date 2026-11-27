@@ -31,6 +31,18 @@ RE_EXT = re.compile(r"(?:^|[\s(`\"'/])(\.(?:ps1|py|js|ts|json|cmd|sh|gd|html|css
 RE_IDENT = re.compile(r"`([a-zA-Z0-9_./:-]{3,60})`")
 
 
+def _stdio_utf8() -> None:
+    """Força UTF-8 no stdin/stdout/stderr. Por pipe (ganchos e MCP), o Python no Windows usa cp1252:
+    acentos como "Á" quebram a leitura do JSON e "⚠"/"→" derrubam a escrita (UnicodeEncodeError)."""
+    for nome, erros in (("stdin", "replace"), ("stdout", "strict"), ("stderr", "backslashreplace")):
+        fluxo = getattr(sys, nome, None)
+        try:
+            if fluxo is not None and hasattr(fluxo, "reconfigure"):
+                fluxo.reconfigure(encoding="utf-8", errors=erros)
+        except Exception:
+            pass
+
+
 def _norm(s: str) -> str:
     s = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode("ascii")
     return re.sub(r"\s+", " ", s.lower()).strip()
@@ -952,6 +964,7 @@ def instalar_hooks(raiz: Path) -> dict:
 
 
 def main() -> int:
+    _stdio_utf8()
     ap = argparse.ArgumentParser(description="Fênix Memória Ativa (SQLite FTS5 + Hooks Claude & Antigravity)")
     ap.add_argument("--raiz", default="", help="Raiz do projeto (onde fica .fenix/)")
     sub = ap.add_subparsers(dest="cmd", required=True)

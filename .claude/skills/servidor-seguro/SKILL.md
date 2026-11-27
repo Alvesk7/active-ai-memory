@@ -1,6 +1,6 @@
 ---
 name: servidor-seguro
-description: Use em apps e jogos do Fênix com servidor (Supabase): login, cadastro, perfil, carteira de moedas, loja dentro do app, compras com dinheiro, ranking, salvar na nuvem e exclusão de conta. Segurança profissional no padrão OWASP MASVS (app) e OWASP ASVS (servidor), com LGPD.
+description: "Use em apps e jogos do Fênix com servidor (Supabase): login, cadastro, perfil, carteira de moedas, loja dentro do app, compras com dinheiro, ranking, salvar na nuvem e exclusão de conta. Segurança profissional no padrão OWASP MASVS (app) e OWASP ASVS (servidor), com LGPD."
 ---
 
 # Servidor seguro (Supabase)

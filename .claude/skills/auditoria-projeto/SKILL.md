@@ -1,6 +1,6 @@
 ---
 name: auditoria-projeto
-description: Use quando pedirem "auditoria do projeto", "revisão geral", "o que está errado no projeto", antes de um lançamento ou na revisão mensal. Lê o projeto INTEIRO (não só o que mudou) atrás de bugs, risco de perder dados, falhas de segurança, lentidão e código morto, e entrega um relatório priorizado. Só leitura: não corrige nada sem a pessoa aprovar. Não use em tarefas de tela/visual (para isso, design-system-fenix e sites-estaticos).
+description: "Use quando pedirem \"auditoria do projeto\", \"revisão geral\", \"o que está errado no projeto\", antes de um lançamento ou na revisão mensal. Lê o projeto INTEIRO (não só o que mudou) atrás de bugs, risco de perder dados, falhas de segurança, lentidão e código morto, e entrega um relatório priorizado. Só leitura: não corrige nada sem a pessoa aprovar. Não use em tarefas de tela/visual (para isso, design-system-fenix e sites-estaticos)."
 ---
 
 # Auditoria do projeto (o projeto inteiro, com prioridade)

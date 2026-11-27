@@ -1,6 +1,6 @@
 ---
 name: achar-skills
-description: Use quando faltar uma habilidade para a tarefa (ex.: "existe uma skill para edição de vídeo?", "como faço X com qualidade de especialista?") ou quando a pessoa pedir para procurar, comparar ou instalar skills. Busca no catálogo aberto skills.sh pelo Fênix, escolhe a mais confiável e pede a instalação com segurança.
+description: "Use quando faltar uma habilidade para a tarefa (ex.: \"existe uma skill para edição de vídeo?\", \"como faço X com qualidade de especialista?\") ou quando a pessoa pedir para procurar, comparar ou instalar skills. Busca no catálogo aberto skills.sh pelo Fênix, escolhe a mais confiável e pede a instalação com segurança."
 ---
 
 # Achar skills (catálogo aberto, com segurança)

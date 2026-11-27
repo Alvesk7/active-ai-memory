@@ -181,6 +181,7 @@ def processar_mensagem(msg: dict) -> dict | None:
 
 
 def main() -> int:
+    MA._stdio_utf8()  # JSON-RPC over stdio is UTF-8; Windows pipes default to cp1252
     for linha in sys.stdin:
         linha = linha.strip()
         if not linha:

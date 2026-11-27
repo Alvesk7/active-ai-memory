@@ -1,6 +1,6 @@
 ---
 name: analise-de-planilhas
-description: Use ao analisar planilhas, CSV, exportações de sistema ou tabelas: limpar dados, calcular indicadores, comparar períodos, achar padrões e sugerir gráficos. Cuidado com dados pessoais (LGPD).
+description: "Use ao analisar planilhas, CSV, exportações de sistema ou tabelas: limpar dados, calcular indicadores, comparar períodos, achar padrões e sugerir gráficos. Cuidado com dados pessoais (LGPD)."
 ---
 
 # Análise de planilhas e CSV
